@@ -139,6 +139,8 @@ footer{text-align:center;color:var(--tx2);font-size:12px;padding:0 16px 28px}
 <main class="wrap" id="app"></main>
 <footer id="pie"></footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-check-compat.js"></script>
 <script>
 const RTDB="https://portal-logistica-2c88c-default-rtdb.firebaseio.com/seguimiento/";
 let tok=(new URLSearchParams(location.search).get("t")||location.hash.replace(/^#\/?/,"")).replace(/[^A-Za-z0-9_-]/g,"");
@@ -246,11 +248,14 @@ const ETAPAS=["Pedido solicitado","Pedido bajado","En preparación","En camino"]
 let mapa=null,marca=null,ultimo="",FICHA=null,VIVO=null,ETAPA_ANT=null,vivoTimer=null;
 /* «En vivo» (2026-12-01): cuando el chofer toca «Tomar reparto» en GestiEntrega, el TMS guarda hojaruta/datos/seguimiento_vivo/<id>
    (en camino + ubicación del celular). Esta página lo consulta cada 20 s para que el aviso salte enseguida y el camión se mueva. */
+/* App Check (2026-12-29): token para que el «en vivo» siga funcionando cuando se exija App Check en ecommerce-e7ab2 */
+try{if(window.firebase&&!firebase.apps.length){firebase.initializeApp({apiKey:"AIzaSyCLP890Q5hyuqSs82vyF0rk9VhEg0pBlCA",authDomain:"ecommerce-e7ab2.firebaseapp.com",projectId:"ecommerce-e7ab2",appId:"1:237845351422:web:6350a5c3e103b088cf4eaf"});firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider("6Lcf7FMuAAAAAPkIaKNJhhJRisZQ4Sq5K64ohPVC"),true);}}catch(e){}
+async function acHdr(){try{const t=await firebase.appCheck().getToken();return t&&t.token?{"X-Firebase-AppCheck":t.token}:{};}catch(e){return{};}}
 const FS_VIVO="https://firestore.googleapis.com/v1/projects/ecommerce-e7ab2/databases/default/documents/hojaruta/datos/seguimiento_vivo/";
 function fsVal(v){if(!v)return null;if("stringValue"in v)return v.stringValue;if("integerValue"in v)return Number(v.integerValue);if("doubleValue"in v)return v.doubleValue;if("booleanValue"in v)return v.booleanValue;if("timestampValue"in v)return v.timestampValue;return null}
 async function leerVivo(){
   if(!FICHA||!FICHA.vivo)return;
-  try{const r=await fetch(FS_VIVO+encodeURIComponent(FICHA.vivo),{cache:"no-store"});if(!r.ok)return;const d=await r.json(),o={};Object.entries(d.fields||{}).forEach(([k,v])=>o[k]=fsVal(v));
+  try{const r=await fetch(FS_VIVO+encodeURIComponent(FICHA.vivo),{cache:"no-store",headers:await acHdr()});if(!r.ok)return;const d=await r.json(),o={};Object.entries(d.fields||{}).forEach(([k,v])=>o[k]=fsVal(v));
     const k=JSON.stringify(o);if(VIVO&&JSON.stringify(VIVO)===k)return;VIVO=o;render(FICHA)}catch(e){}
 }
 function programarVivo(){clearInterval(vivoTimer);vivoTimer=null;if(FICHA&&FICHA.vivo&&!(FICHA.entrega||(FICHA.pasos||{}).volvio)){leerVivo();vivoTimer=setInterval(()=>{if(!document.hidden)leerVivo()},20000)}}
